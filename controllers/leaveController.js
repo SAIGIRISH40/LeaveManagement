@@ -103,10 +103,35 @@ const getAllLeaves = async (req, res) => {
             createdAt: -1
         });
 
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const ongoing = [];
+        const finished = [];
+
+        leaves.forEach((leave) => {
+            const endDate = new Date(leave.endDate);
+            endDate.setHours(0, 0, 0, 0);
+
+            if (endDate >= today) {
+                ongoing.push({
+                    ...leave._doc,
+                    status: "Ongoing"
+                });
+            } else {
+                finished.push({
+                    ...leave._doc,
+                    status: "Finished"
+                });
+            }
+        });
+
         return res.status(200).json({
             success: true,
             count: leaves.length,
-            leaves
+            ongoingCount: ongoing.length,
+            finishedCount: finished.length,
+            leaves: [...ongoing, ...finished] // 🔥 Ongoing first
         });
 
     } catch (error) {
@@ -119,7 +144,6 @@ const getAllLeaves = async (req, res) => {
         });
     }
 };
-
 module.exports = {
     createLeave,
     getAllLeaves

@@ -1,77 +1,69 @@
-const nodemailer = require("nodemailer");
+const sgMail = require("@sendgrid/mail");
 
-// Create transporter
-const transporter = nodemailer.createTransport({
-    service: "gmail",
-    auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS
-    }
-});
+sgMail.setApiKey(process.env.SENDGRID_API_KEY);
 
-// Format Date
+// ===============================
+// Helper: Format Date
+// ===============================
 const formatDate = (date) => {
-    return new Date(date).toLocaleDateString(
-        "en-IN",
-        {
-            day: "2-digit",
-            month: "short",
-            year: "numeric"
-        }
-    );
+    return new Date(date).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+    });
 };
 
-// Calculate Reporting Instructions
-const getReportingInstructions = (
-    areaType,
-    endDate
-) => {
+// ===============================
+// Helper: Safe Email Cleaner
+// ===============================
+const cleanEmail = (email) => {
+    if (!email) return null;
+    return String(email).trim();
+};
+
+// ===============================
+// Reporting Instructions
+// ===============================
+const getReportingInstructions = (areaType, endDate) => {
     const leaveEnd = new Date(endDate);
 
     if (areaType === "Field Area") {
         const reportDate = new Date(leaveEnd);
-        reportDate.setDate(
-            reportDate.getDate() + 1
-        );
+        reportDate.setDate(reportDate.getDate() + 1);
 
         return `
             <strong>Field Area Personnel:</strong><br><br>
-
             You are required to report to your unit on
             <strong>${formatDate(reportDate)}</strong>
             before <strong>12:00 PM</strong>.
-
             <br><br>
-
             <em>
-            Failure to report within the stipulated
-            time may attract administrative action
-            as per applicable regulations.
+            Failure to report within the stipulated time may attract administrative action.
             </em>
         `;
     }
 
     return `
         <strong>Peace Area Personnel:</strong><br><br>
-
         You are required to report to your unit on
         <strong>${formatDate(leaveEnd)}</strong>.
-
         <br><br>
-
         <em>
-        Ensure timely reporting and compliance
-        with unit instructions.
+        Ensure timely reporting and compliance with unit instructions.
         </em>
     `;
 };
 
 // ===============================
-// Send Leave Creation Email
+// EMAIL SENDER CONFIGURATION
 // ===============================
-const sendLeaveEmail = async (
-    leaveData
-) => {
+const SENDER_EMAIL = process.env.EMAIL_USER;
+const SENDER_NAME = "Agniveer Leave Manager";
+
+// ===============================
+// Send Leave Email
+// ===============================
+const sendLeaveEmail = async (leaveData) => {
     try {
         const {
             name,
@@ -83,148 +75,72 @@ const sendLeaveEmail = async (
             leaveType,
             startDate,
             endDate,
-            reason
+            reason,
         } = leaveData;
 
-        const reportingInstructions =
-            getReportingInstructions(
-                areaType,
-                endDate
-            );
+        const toEmail = cleanEmail(email);
 
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
-            to: email,
+        if (!toEmail) {
+            throw new Error("Invalid recipient email address");
+        }
+
+        const formattedStart = formatDate(startDate);
+        const formattedEnd = formatDate(endDate);
+
+        const msg = {
+            to: toEmail,
+            from: `${SENDER_NAME} <${SENDER_EMAIL}>`,
             subject: `Leave Scheduled - ${leaveType}`,
-
+            
+            // 📝 SPAM FIX: Plain-text version for email clients and spam filters
+            text: `Dear ${rank} ${name},\n\nYour leave (${leaveType}) has been successfully recorded from ${formattedStart} to ${formattedEnd}.\n\nArmy Number: ${serialNumber}\nSub Unit: ${subUnit}\nArea Type: ${areaType}\nReason: ${reason}\n\nPlease check your email client for specific reporting instructions.\n\nRegards,\n${SENDER_NAME}`,
+            
             html: `
-            <div style="
-                font-family: Arial, sans-serif;
-                padding: 20px;
-            ">
-                <h2 style="color:#2563eb;">
-                    Leave Scheduled Successfully
-                </h2>
+            <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px; margin: 0 auto; color: #333333;">
+                <h2 style="color:#2563eb; margin-bottom: 20px;">Leave Scheduled Successfully</h2>
 
-                <p>
-                    Dear <strong>${rank} ${name}</strong>,
-                </p>
+                <p>Dear <strong>${rank} ${name}</strong>,</p>
 
-                <p>
-                    This is to inform you that your leave request has been successfully scheduled and recorded in the Leave Management System.
+                <p>Your leave has been successfully recorded.</p>
 
-                   You are requested to verify the leave details mentioned below and adhere to the reporting instructions upon completion of your leave period.
-                </p>
-
-                <table
-                    border="1"
-                    cellpadding="10"
-                    cellspacing="0"
-                    style="
-                        border-collapse: collapse;
-                        width: 100%;
-                    "
-                >
-                    <tr>
-                        <td><strong>Name</strong></td>
-                        <td>${name}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Rank</strong></td>
-                        <td>${rank}</td>
-                    </tr>
-
-                    <tr>
-                        <td>
-                            <strong>Army Number</strong>
-                        </td>
-                        <td>${serialNumber}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Sub Unit</strong></td>
-                        <td>${subUnit}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Area Type</strong></td>
-                        <td>${areaType}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Leave Type</strong></td>
-                        <td>${leaveType}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Start Date</strong></td>
-                        <td>${formatDate(startDate)}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>End Date</strong></td>
-                        <td>${formatDate(endDate)}</td>
-                    </tr>
-
-                    <tr>
-                        <td><strong>Reason</strong></td>
-                        <td>${reason}</td>
-                    </tr>
+                <table style="border-collapse: collapse; width: 100%; margin-top: 20px; margin-bottom: 20px;">
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold; width: 35%;">Name</td><td style="padding: 10px;">${name}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Rank</td><td style="padding: 10px;">${rank}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Army Number</td><td style="padding: 10px;">${serialNumber}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Sub Unit</td><td style="padding: 10px;">${subUnit}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Area Type</td><td style="padding: 10px;">${areaType}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Leave Type</td><td style="padding: 10px;">${leaveType}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Start Date</td><td style="padding: 10px;">${formattedStart}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">End Date</td><td style="padding: 10px;">${formattedEnd}</td></tr>
+                    <tr style="border-bottom: 1px solid #e5e7eb;"><td style="padding: 10px; font-weight: bold;">Reason</td><td style="padding: 10px;">${reason}</td></tr>
                 </table>
 
-                <br>
-
-                <div style="
-                    background:#f3f4f6;
-                    padding:15px;
-                    border-radius:8px;
-                ">
-                    <h3>
-                        Reporting Instructions
-                    </h3>
-
-                    <p>
-                        ${reportingInstructions}
-                    </p>
+                <div style="background:#f3f4f6; padding:15px; border-radius:8px; margin-top: 20px;">
+                    <h3 style="margin-top: 0; color: #1f2937;">Reporting Instructions</h3>
+                    <p style="margin-bottom: 0;">${getReportingInstructions(areaType, endDate)}</p>
                 </div>
 
                 <br>
-
-                <p>
-                    Regards,<br>
-                    <strong>
-                         Agniveer Leave Manager
-                    </strong>
-                </p>
+                <p>Regards,<br><strong>${SENDER_NAME}</strong></p>
             </div>
-            `
+            `,
         };
 
-        const info =
-            await transporter.sendMail(
-                mailOptions
-            );
-
-        console.log(
-            "✅ Email Sent:",
-            info.messageId
-        );
+        const info = await sgMail.send(msg);
+        console.log("✅ Leave Email Sent Successfully");
 
         return {
             success: true,
-            messageId: info.messageId
+            messageId: info[0]?.headers?.["x-message-id"],
         };
 
     } catch (error) {
-        console.error(
-            "❌ Email Error:",
-            error.message
-        );
+        // Detailed logging to easily intercept API payload problems
+        console.error("❌ Email Error:", error.response?.body || error.message);
 
         return {
             success: false,
-            error: error.message
+            error: error.message,
         };
     }
 };
@@ -232,110 +148,72 @@ const sendLeaveEmail = async (
 // ===============================
 // Send Reminder Email
 // ===============================
-const sendReturnEmail = async (
-    leave
-) => {
+const sendReturnEmail = async (leave) => {
     try {
-        let reminderMessage = "";
+        const toEmail = cleanEmail(leave.email);
 
-        if (
-            leave.areaType === "Field Area"
-        ) {
-            reminderMessage = `
-                Your leave period ends today.
+        if (!toEmail) {
+            throw new Error("Invalid recipient email address");
+        }
 
-                As you belong to
-                <strong>Field Area</strong>,
-                you are required to
-                report tomorrow before
-                <strong>12:00 PM</strong>.
+        let reminderMessageText = "";
+        let reminderMessageHtml = "";
+
+        if (leave.areaType === "Field Area") {
+            reminderMessageText = "Your leave has ended. Field Area personnel must report tomorrow before 12:00 PM.";
+            reminderMessageHtml = `
+                Your leave has ended.<br><br>
+                Field Area personnel must report tomorrow before <strong>12:00 PM</strong>.
             `;
         } else {
-            reminderMessage = `
-                Your leave period ends today.
-
-                As you belong to
-                <strong>Peace Area</strong>,
-                you are required to
-                report today.
+            reminderMessageText = "Your leave has ended. Peace Area personnel must report today.";
+            reminderMessageHtml = `
+                Your leave has ended.<br><br>
+                Peace Area personnel must report today.
             `;
         }
 
-        const mailOptions = {
-            from: process.env.EMAIL_USER,
-            to: leave.email,
-            subject:
-                "Leave Completion Reminder",
-
+        const msg = {
+            to: toEmail,
+            from: `${SENDER_NAME} <${SENDER_EMAIL}>`,
+            subject: "Leave Completion Reminder",
+            
+            // 📝 SPAM FIX: Plain-text version
+            text: `Dear ${leave.rank} ${leave.name},\n\n${reminderMessageText}\n\nRegards,\n${SENDER_NAME}`,
+            
             html: `
-            <div style="
-                font-family: Arial;
-                padding:20px;
-            ">
-                <h2 style="
-                    color:#dc2626;
-                ">
-                    Leave Reminder
-                </h2>
+            <div style="font-family: Arial, sans-serif; padding:20px; max-width: 600px; margin: 0 auto; color: #333333;">
+                <h2 style="color:#dc2626; margin-bottom: 20px;">Leave Reminder</h2>
 
-                <p>
-                    Dear
-                    <strong>
-                        ${leave.rank}
-                        ${leave.name}
-                    </strong>,
-                </p>
+                <p>Dear <strong>${leave.rank} ${leave.name}</strong>,</p>
 
-                <p>
-                    This is a reminder
-                    regarding your leave.
-                </p>
-
-                <p>
-                    ${reminderMessage}
-                </p>
+                <p>${reminderMessageHtml}</p>
 
                 <br>
-
-                <p>
-                    Regards,<br>
-                    <strong>
-                        Leave Manager
-                    </strong>
-                </p>
+                <p>Regards,<br><strong>${SENDER_NAME}</strong></p>
             </div>
-            `
+            `,
         };
 
-        const info =
-            await transporter.sendMail(
-                mailOptions
-            );
-
-        console.log(
-            "✅ Reminder Email Sent:",
-            info.messageId
-        );
+        const info = await sgMail.send(msg);
+        console.log("✅ Reminder Email Sent Successfully");
 
         return {
             success: true,
-            messageId: info.messageId
+            messageId: info[0]?.headers?.["x-message-id"],
         };
 
     } catch (error) {
-        console.error(
-            "❌ Reminder Email Error:",
-            error.message
-        );
+        console.error("❌ Reminder Email Error:", error.response?.body || error.message);
 
         return {
             success: false,
-            error: error.message
+            error: error.message,
         };
     }
 };
 
 module.exports = {
     sendLeaveEmail,
-    sendReturnEmail
+    sendReturnEmail,
 };
